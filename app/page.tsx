@@ -196,33 +196,39 @@ export default function Home() {
                   Multiple matches found. Please select the correct firm:
                 </h2>
                 <div className='space-y-3'>
-                  {result.candidates.map(candidate => (
-                    <div
-                      key={candidate.crd}
-                      className='border border-gray-200 rounded-lg p-4 hover:bg-gray-50 cursor-pointer'
-                      onClick={() => handleCandidateSelect(candidate)}
-                    >
-                      <div className='flex justify-between items-start'>
-                        <div>
-                          <h3 className='font-medium text-gray-900'>
-                            {candidate.name}
-                          </h3>
-                          <p className='text-sm text-gray-600'>
-                            {candidate.city}, {candidate.state} • CRD:{' '}
-                            {candidate.crd}
-                          </p>
+                  {result.candidates.length > 0 ? (
+                    result.candidates.map(candidate => (
+                      <div
+                        key={candidate.crd}
+                        className='border border-gray-200 rounded-lg p-4 hover:bg-gray-50 cursor-pointer'
+                        onClick={() => handleCandidateSelect(candidate)}
+                      >
+                        <div className='flex justify-between items-start'>
+                          <div>
+                            <h3 className='font-medium text-gray-900'>
+                              {candidate.name}
+                            </h3>
+                            <p className='text-sm text-gray-600'>
+                              {candidate.city}, {candidate.state} • CRD:{' '}
+                              {candidate.crd}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(
+                              candidate.confidence
+                            )}`}
+                          >
+                            {getConfidenceText(candidate.confidence)} (
+                            {Math.round(candidate.confidence * 100)}%)
+                          </span>
                         </div>
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(
-                            candidate.confidence
-                          )}`}
-                        >
-                          {getConfidenceText(candidate.confidence)} (
-                          {Math.round(candidate.confidence * 100)}%)
-                        </span>
                       </div>
+                    ))
+                  ) : (
+                    <div className='text-center py-4 text-gray-500'>
+                      No candidates available for selection.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             ) : (

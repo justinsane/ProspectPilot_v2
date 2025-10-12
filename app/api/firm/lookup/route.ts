@@ -23,16 +23,19 @@ export async function POST(req: Request) {
 
     const topMatch = candidates[0];
 
-    // If confidence is below 0.9, return top 3 candidates for user selection
-    if (topMatch.confidence < 0.9) {
+    // If confidence is below 0.95 OR there are multiple high-confidence matches, return candidates for selection
+    const hasMultipleHighConfidence =
+      candidates.length > 1 && candidates[1].confidence > 0.8;
+    if (topMatch.confidence < 0.95 || hasMultipleHighConfidence) {
+      const candidateResults = candidates.slice(0, 3).map(c => ({
+        crd: c.crd,
+        name: c.name,
+        city: c.city,
+        state: c.state,
+        confidence: c.confidence,
+      }));
       return NextResponse.json({
-        candidates: candidates.slice(0, 3).map(c => ({
-          crd: c.crd,
-          name: c.name,
-          city: c.city,
-          state: c.state,
-          confidence: c.confidence,
-        })),
+        candidates: candidateResults,
       });
     }
 

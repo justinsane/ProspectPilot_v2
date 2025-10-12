@@ -16,10 +16,45 @@ export type SearchQuery = {
 export function resolveFirm(query: SearchQuery): FirmMatch[] {
   const data = loadFirmIndex();
 
+  // Check if the search term looks like a location (contains common location words)
+  const locationKeywords = [
+    'valley',
+    'city',
+    'county',
+    'town',
+    'village',
+    'hills',
+    'beach',
+    'port',
+    'springs',
+  ];
+  const isLocationSearch = locationKeywords.some(keyword =>
+    query.firm.toLowerCase().includes(keyword)
+  );
+
+  // For location searches, try to extract the main location name
+  let searchTerm = query.firm;
+  if (isLocationSearch) {
+    // Extract the main part before common location words
+    const parts = query.firm.toLowerCase().split(/\s+/);
+    const mainPart = parts.find(part => !locationKeywords.includes(part));
+    if (mainPart) {
+      searchTerm = mainPart;
+    }
+  }
+
   // Configure Fuse.js for fuzzy matching
   const fuse = new Fuse(data, {
-    keys: ['name'],
-    threshold: 0.2, // Lower threshold = more strict matching
+    keys: isLocationSearch
+      ? [
+          { name: 'city', weight: 0.8 },
+          { name: 'name', weight: 0.2 },
+        ]
+      : [
+          { name: 'name', weight: 0.7 },
+          { name: 'city', weight: 0.3 },
+        ],
+    threshold: 0.3, // More lenient for location searches
     ignoreLocation: true,
     includeScore: true,
     shouldSort: true,
@@ -28,7 +63,7 @@ export function resolveFirm(query: SearchQuery): FirmMatch[] {
   });
 
   // Search for firm name matches
-  const searchResults = fuse.search(query.firm);
+  const searchResults = fuse.search(searchTerm);
 
   // Convert to match objects with confidence scores
   const matches = searchResults.map(hit => ({
