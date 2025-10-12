@@ -6,6 +6,8 @@ import {
   type BrochureResult,
 } from './sec';
 import { brochureFromFirmSummary } from './iapdFallback';
+import { getBrochureUrlWithFallbacks } from './secDirectApi';
+import { getBrochureUrlFromSecApi } from './secApi';
 
 export type CachedFirm = {
   crsUrl: string;
@@ -114,16 +116,37 @@ export async function getBrochureData(
     error: crsResult.error,
   });
 
-  // If CRS extraction failed, try firm summary HTML fallback
+  // If CRS extraction failed, try multiple fallback methods
   if (!brochureUrl) {
     console.log(
-      `[DEBUG] Cache: CRS extraction failed for CRD ${crd}, trying firm summary fallback`
+      `[DEBUG] Cache: CRS extraction failed for CRD ${crd}, trying fallback methods`
     );
-    brochureUrl = await brochureFromFirmSummary(crd);
-    console.log(
-      `[DEBUG] Cache: Firm summary fallback result for CRD ${crd}:`,
-      brochureUrl
-    );
+
+    // Try the SEC API first (most reliable)
+    brochureUrl = await getBrochureUrlFromSecApi(crd);
+    console.log(`[DEBUG] Cache: SEC API result for CRD ${crd}:`, brochureUrl);
+
+    // If still no URL, try the direct API endpoints
+    if (!brochureUrl) {
+      console.log(`[DEBUG] Cache: SEC API failed, trying direct API endpoints`);
+      brochureUrl = await getBrochureUrlWithFallbacks(crd);
+      console.log(
+        `[DEBUG] Cache: Direct API fallback result for CRD ${crd}:`,
+        brochureUrl
+      );
+    }
+
+    // If still no URL, try the original firm summary fallback
+    if (!brochureUrl) {
+      console.log(
+        `[DEBUG] Cache: SPA scraper failed, trying firm summary fallback`
+      );
+      brochureUrl = await brochureFromFirmSummary(crd);
+      console.log(
+        `[DEBUG] Cache: Firm summary fallback result for CRD ${crd}:`,
+        brochureUrl
+      );
+    }
   }
 
   if (!brochureUrl) {
