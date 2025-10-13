@@ -7,6 +7,7 @@ export type FirmRow = {
   city: string;
   state: string;
   crd: number;
+  websiteUrl?: string;
 };
 
 // Flexible column alias mapper
@@ -15,6 +16,7 @@ const ALIASES = {
   crd: ['Organization CRD#', 'Firm CRD Number', 'CRD Number', 'Firm CRD'],
   city: ['Main Office City', 'City'],
   state: ['Main Office State', 'State', 'ST'],
+  website: ['Website Address', 'Website', 'Web Address', 'Firm Website'],
 };
 
 let CACHE: FirmRow[] | null = null;
@@ -50,6 +52,7 @@ export function loadFirmIndex(): FirmRow[] {
     const crdIndex = findColumnIndex(headers, ALIASES.crd);
     const cityIndex = findColumnIndex(headers, ALIASES.city);
     const stateIndex = findColumnIndex(headers, ALIASES.state);
+    const websiteIndex = findColumnIndex(headers, ALIASES.website);
 
     if (nameIndex === -1 || crdIndex === -1) {
       throw new Error(
@@ -70,8 +73,12 @@ export function loadFirmIndex(): FirmRow[] {
           stateIndex !== -1
             ? String(row[headers[stateIndex]] || '').trim()
             : '';
+        const websiteUrl =
+          websiteIndex !== -1
+            ? String(row[headers[websiteIndex]] || '').trim()
+            : undefined;
 
-        return { name, city, state, crd };
+        return { name, city, state, crd, websiteUrl };
       })
       .filter(row => row.name && row.crd > 0); // Filter out invalid rows
 

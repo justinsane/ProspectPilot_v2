@@ -33,6 +33,7 @@ export async function POST(req: Request) {
         city: c.city,
         state: c.state,
         confidence: c.confidence,
+        websiteUrl: c.websiteUrl,
       }));
       return NextResponse.json({
         candidates: candidateResults,
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
       city: topMatch.city,
       state: topMatch.state,
       confidence: topMatch.confidence,
+      websiteUrl: topMatch.websiteUrl,
       crsUrl: `https://reports.adviserinfo.sec.gov/crs/crs_${topMatch.crd}.pdf`,
       brochureUrl: brochureData?.brochureUrl || null,
       sha256: brochureData?.sha256 || null,

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getBrochureData } from '@/lib/cache';
+import { loadFirmIndex } from '@/lib/firmIndex';
 
 export async function GET(req: Request) {
   try {
@@ -16,9 +17,15 @@ export async function GET(req: Request) {
     const crdNumber = Number(crd);
     const result = await getBrochureData(crdNumber);
 
+    // Get website URL from firm data
+    const firmData = loadFirmIndex();
+    const firm = firmData.find(f => f.crd === crdNumber);
+    const websiteUrl = firm?.websiteUrl;
+
     if (!result) {
       return NextResponse.json({
         crd: crdNumber,
+        websiteUrl,
         brochureUrl: null,
         sha256: null,
         lastChecked: new Date().toISOString(),
@@ -28,6 +35,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       crd: crdNumber,
+      websiteUrl,
       brochureUrl: result.brochureUrl,
       sha256: result.sha256,
       lastChecked: result.lastChecked,

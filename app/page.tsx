@@ -14,6 +14,7 @@ type Candidate = {
   city: string;
   state: string;
   confidence: number;
+  websiteUrl?: string;
 };
 
 type LookupResult = {
@@ -22,6 +23,7 @@ type LookupResult = {
   city?: string;
   state?: string;
   confidence?: number;
+  websiteUrl?: string;
   crsUrl?: string;
   brochureUrl?: string | null;
   sha256?: string | null;
@@ -76,6 +78,7 @@ export default function Home() {
         city: candidate.city,
         state: candidate.state,
         confidence: candidate.confidence,
+        websiteUrl: candidate.websiteUrl,
         crsUrl: `https://reports.adviserinfo.sec.gov/crs/crs_${candidate.crd}.pdf`,
         brochureUrl: brochureData.brochureUrl,
         sha256: brochureData.sha256,
@@ -299,6 +302,22 @@ export default function Home() {
                           {result.error}
                         </p>
                       )}
+                    </div>
+                  )}
+
+                  {result.websiteUrl && (
+                    <div>
+                      <h3 className='font-medium text-gray-900 mb-2'>
+                        Firm Website
+                      </h3>
+                      <a
+                        href={result.websiteUrl}
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        className='text-blue-600 hover:text-blue-800 underline'
+                      >
+                        {result.websiteUrl}
+                      </a>
                     </div>
                   )}
 
