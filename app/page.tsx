@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type SearchQuery = {
   firm: string;
@@ -36,6 +39,9 @@ export default function Home() {
   const [query, setQuery] = useState<SearchQuery>({ firm: '' });
   const [result, setResult] = useState<LookupResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [selectingCandidate, setSelectingCandidate] = useState<number | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -65,7 +71,7 @@ export default function Home() {
   };
 
   const handleCandidateSelect = async (candidate: Candidate) => {
-    setLoading(true);
+    setSelectingCandidate(candidate.crd);
     setError(null);
 
     try {
@@ -90,7 +96,7 @@ export default function Home() {
         err instanceof Error ? err.message : 'Failed to fetch brochure data'
       );
     } finally {
-      setLoading(false);
+      setSelectingCandidate(null);
     }
   };
 
@@ -174,19 +180,52 @@ export default function Home() {
               </div>
             </div>
 
-            <button
+            <Button
               type='submit'
               disabled={loading || !query.firm.trim()}
-              className='w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
+              className='w-full'
+              size='lg'
             >
-              {loading ? 'Searching...' : 'Search'}
-            </button>
+              {loading ? (
+                <>
+                  <Spinner className='mr-2' />
+                  Searching...
+                </>
+              ) : (
+                'Search'
+              )}
+            </Button>
           </form>
         </div>
 
         {error && (
           <div className='bg-red-50 border border-red-200 rounded-md p-4 mb-6'>
             <p className='text-red-800'>{error}</p>
+          </div>
+        )}
+
+        {loading && !result && (
+          <div className='bg-white rounded-lg shadow-md p-6'>
+            <div className='space-y-4'>
+              <Skeleton className='h-6 w-48' />
+              <Skeleton className='h-4 w-32' />
+              <div className='space-y-3'>
+                <Skeleton className='h-16 w-full' />
+                <Skeleton className='h-16 w-full' />
+                <Skeleton className='h-16 w-full' />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectingCandidate && !result && (
+          <div className='bg-white rounded-lg shadow-md p-6'>
+            <div className='flex items-center justify-center py-8'>
+              <div className='text-center'>
+                <Spinner className='size-8 mx-auto mb-4' />
+                <p className='text-gray-600'>Loading firm details...</p>
+              </div>
+            </div>
           </div>
         )}
 
@@ -203,11 +242,15 @@ export default function Home() {
                     result.candidates.map(candidate => (
                       <div
                         key={candidate.crd}
-                        className='border border-gray-200 rounded-lg p-4 hover:bg-gray-50 cursor-pointer'
+                        className={`border border-gray-200 rounded-lg p-4 hover:bg-gray-50 cursor-pointer transition-all ${
+                          selectingCandidate === candidate.crd
+                            ? 'bg-blue-50 border-blue-200'
+                            : ''
+                        }`}
                         onClick={() => handleCandidateSelect(candidate)}
                       >
                         <div className='flex justify-between items-start'>
-                          <div>
+                          <div className='flex-1'>
                             <h3 className='font-medium text-gray-900'>
                               {candidate.name}
                             </h3>
@@ -216,14 +259,19 @@ export default function Home() {
                               {candidate.crd}
                             </p>
                           </div>
-                          <span
-                            className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(
-                              candidate.confidence
-                            )}`}
-                          >
-                            {getConfidenceText(candidate.confidence)} (
-                            {Math.round(candidate.confidence * 100)}%)
-                          </span>
+                          <div className='flex items-center gap-2'>
+                            <span
+                              className={`px-2 py-1 rounded-full text-xs font-medium ${getConfidenceColor(
+                                candidate.confidence
+                              )}`}
+                            >
+                              {getConfidenceText(candidate.confidence)} (
+                              {Math.round(candidate.confidence * 100)}%)
+                            </span>
+                            {selectingCandidate === candidate.crd && (
+                              <Spinner className='size-4' />
+                            )}
+                          </div>
                         </div>
                       </div>
                     ))
