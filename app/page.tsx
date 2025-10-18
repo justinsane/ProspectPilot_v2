@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ProspectGauge } from '@/components/prospect/ProspectGauge';
+import { ProspectSummary } from '@/components/prospect/ProspectSummary';
+import { ProspectDetails } from '@/components/prospect/ProspectDetails';
+import { ProspectData } from '@/lib/prospectScore';
 
 type SearchQuery = {
   firm: string;
@@ -35,6 +39,7 @@ type LookupResult = {
   candidates?: Candidate[];
   advProcessed?: boolean;
   advSnippetCount?: number;
+  prospectData?: ProspectData;
 };
 
 export default function Home() {
@@ -44,7 +49,107 @@ export default function Home() {
   const [selectingCandidate, setSelectingCandidate] = useState<number | null>(
     null
   );
+  const [loadingProspect, setLoadingProspect] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const processFirmResult = async (firmData: any) => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      // First, get brochure data
+      const brochureResponse = await fetch(
+        `/api/firm/brochure?crd=${firmData.crd}`
+      );
+      const brochureData = await brochureResponse.json();
+
+      // Then trigger ADV pipeline processing
+      let advData = null;
+      try {
+        const advResponse = await fetch('/api/adv2a/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crd: firmData.crd }),
+        });
+
+        if (advResponse.ok) {
+          advData = await advResponse.json();
+          console.log(
+            `[GUI] ADV pipeline completed for CRD ${firmData.crd}:`,
+            advData
+          );
+        } else {
+          console.warn(
+            `[GUI] ADV pipeline failed for CRD ${firmData.crd}:`,
+            await advResponse.text()
+          );
+        }
+      } catch (advError) {
+        console.warn(
+          `[GUI] ADV pipeline error for CRD ${firmData.crd}:`,
+          advError
+        );
+        // Don't fail the whole operation if ADV processing fails
+      }
+
+      // Set initial result
+      setResult({
+        crd: firmData.crd,
+        name: firmData.name,
+        city: firmData.city,
+        state: firmData.state,
+        confidence: firmData.confidence,
+        websiteUrl: firmData.websiteUrl,
+        crsUrl: `https://reports.adviserinfo.sec.gov/crs/crs_${firmData.crd}.pdf`,
+        brochureUrl: brochureData.brochureUrl,
+        sha256: brochureData.sha256,
+        lastChecked: brochureData.lastChecked,
+        error: brochureData.error,
+        advProcessed: advData ? true : false,
+        advSnippetCount: advData?.snippetCount || 0,
+      });
+
+      // If ADV processing was successful, fetch prospect data
+      if (advData) {
+        console.log(
+          `[PROSPECT] ADV processing completed for CRD ${firmData.crd}, fetching prospect data...`
+        );
+        setLoadingProspect(true);
+        try {
+          const prospectResponse = await fetch(
+            `/api/adv2a/prospect?crd=${firmData.crd}`
+          );
+          if (prospectResponse.ok) {
+            const prospectData = await prospectResponse.json();
+            console.log(
+              `[PROSPECT] Successfully fetched prospect data for CRD ${firmData.crd}:`,
+              prospectData
+            );
+            setResult(prev => (prev ? { ...prev, prospectData } : null));
+          } else {
+            console.warn(
+              'Failed to fetch prospect data:',
+              await prospectResponse.text()
+            );
+          }
+        } catch (prospectError) {
+          console.warn('Error fetching prospect data:', prospectError);
+        } finally {
+          setLoadingProspect(false);
+        }
+      } else {
+        console.log(
+          `[PROSPECT] No ADV data available for CRD ${firmData.crd}, skipping prospect analysis`
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to fetch brochure data'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +169,13 @@ export default function Home() {
       }
 
       const data = await response.json();
-      setResult(data);
+
+      // If we have a direct result (high confidence), process it like a candidate selection
+      if (data.crd && !data.candidates) {
+        await processFirmResult(data);
+      } else {
+        setResult(data);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed');
     } finally {
@@ -112,6 +223,7 @@ export default function Home() {
         // Don't fail the whole operation if ADV processing fails
       }
 
+      // Set initial result
       setResult({
         crd: candidate.crd,
         name: candidate.name,
@@ -127,6 +239,40 @@ export default function Home() {
         advProcessed: advData ? true : false,
         advSnippetCount: advData?.snippetCount || 0,
       });
+
+      // If ADV processing was successful, fetch prospect data
+      if (advData) {
+        console.log(
+          `[PROSPECT] ADV processing completed for CRD ${candidate.crd}, fetching prospect data...`
+        );
+        setLoadingProspect(true);
+        try {
+          const prospectResponse = await fetch(
+            `/api/adv2a/prospect?crd=${candidate.crd}`
+          );
+          if (prospectResponse.ok) {
+            const prospectData = await prospectResponse.json();
+            console.log(
+              `[PROSPECT] Successfully fetched prospect data for CRD ${candidate.crd}:`,
+              prospectData
+            );
+            setResult(prev => (prev ? { ...prev, prospectData } : null));
+          } else {
+            console.warn(
+              'Failed to fetch prospect data:',
+              await prospectResponse.text()
+            );
+          }
+        } catch (prospectError) {
+          console.warn('Error fetching prospect data:', prospectError);
+        } finally {
+          setLoadingProspect(false);
+        }
+      } else {
+        console.log(
+          `[PROSPECT] No ADV data available for CRD ${candidate.crd}, skipping prospect analysis`
+        );
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to fetch brochure data'
@@ -319,123 +465,142 @@ export default function Home() {
                 </div>
               </div>
             ) : (
-              // High confidence - show results
-              <div className='bg-white rounded-lg shadow-md p-6'>
-                <div className='flex justify-between items-start mb-4'>
-                  <div>
-                    <h2 className='text-xl font-semibold text-gray-900'>
-                      {result.name}
-                    </h2>
-                    <p className='text-gray-600'>
-                      {result.city}, {result.state} • CRD: {result.crd}
-                    </p>
-                  </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-sm font-medium ${getConfidenceColor(
-                      result.confidence || 0
-                    )}`}
-                  >
-                    {getConfidenceText(result.confidence || 0)} (
-                    {Math.round((result.confidence || 0) * 100)}%)
-                  </span>
-                </div>
-
-                <div className='space-y-4'>
-                  <div>
-                    <h3 className='font-medium text-gray-900 mb-2'>Form CRS</h3>
-                    <a
-                      href={result.crsUrl}
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className='text-blue-600 hover:text-blue-800 underline'
-                    >
-                      {result.crsUrl}
-                    </a>
-                  </div>
-
-                  {result.brochureUrl ? (
+              // High confidence - show prospect results
+              <div className='space-y-6'>
+                {/* Firm Header */}
+                <div className='bg-white rounded-lg shadow-md p-6'>
+                  <div className='flex justify-between items-start mb-4'>
                     <div>
-                      <h3 className='font-medium text-gray-900 mb-2'>
-                        ADV Part 2A Brochure
-                      </h3>
-                      <a
-                        href={result.brochureUrl}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        className='text-blue-600 hover:text-blue-800 underline block mb-2'
-                      >
-                        {result.brochureUrl}
-                      </a>
-                      {result.sha256 && (
-                        <p className='text-sm text-gray-600'>
-                          <span className='font-medium'>SHA256:</span>{' '}
-                          {result.sha256}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div>
-                      <h3 className='font-medium text-gray-900 mb-2'>
-                        ADV Part 2A Brochure
-                      </h3>
+                      <h2 className='text-xl font-semibold text-gray-900'>
+                        {result.name}
+                      </h2>
                       <p className='text-gray-600'>
-                        No brochure URL found in CRS
+                        {result.city}, {result.state} • CRD: {result.crd}
                       </p>
-                      {result.error && (
-                        <p className='text-sm text-red-600 mt-1'>
-                          {result.error}
-                        </p>
-                      )}
                     </div>
-                  )}
+                    <span
+                      className={`px-3 py-1 rounded-full text-sm font-medium ${getConfidenceColor(
+                        result.confidence || 0
+                      )}`}
+                    >
+                      {getConfidenceText(result.confidence || 0)} (
+                      {Math.round((result.confidence || 0) * 100)}%)
+                    </span>
+                  </div>
 
-                  {result.websiteUrl && (
+                  {/* Basic Links */}
+                  <div className='space-y-3'>
                     <div>
                       <h3 className='font-medium text-gray-900 mb-2'>
-                        Firm Website
+                        Form CRS
                       </h3>
                       <a
-                        href={result.websiteUrl}
+                        href={result.crsUrl}
                         target='_blank'
                         rel='noopener noreferrer'
                         className='text-blue-600 hover:text-blue-800 underline'
                       >
-                        {result.websiteUrl}
+                        {result.crsUrl}
                       </a>
                     </div>
-                  )}
 
-                  {result.advProcessed !== undefined && (
-                    <div>
-                      <h3 className='font-medium text-gray-900 mb-2'>
-                        ADV Processing Status
-                      </h3>
-                      <div className='flex items-center gap-2'>
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            result.advProcessed
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-yellow-100 text-yellow-800'
-                          }`}
-                        >
-                          {result.advProcessed ? 'Processed' : 'Processing...'}
-                        </span>
-                        {result.advSnippetCount !== undefined && (
-                          <span className='text-sm text-gray-600'>
-                            {result.advSnippetCount} snippets extracted
+                    {result.advProcessed !== undefined && (
+                      <div>
+                        <h3 className='font-medium text-gray-900 mb-2'>
+                          ADV Processing Status
+                        </h3>
+                        <div className='flex items-center gap-2'>
+                          <span
+                            className={`px-2 py-1 rounded-full text-xs font-medium ${
+                              result.advProcessed
+                                ? 'bg-green-100 text-green-800'
+                                : 'bg-yellow-100 text-yellow-800'
+                            }`}
+                          >
+                            {result.advProcessed
+                              ? 'Processed'
+                              : 'Processing...'}
                           </span>
-                        )}
+                          {result.advSnippetCount !== undefined && (
+                            <span className='text-sm text-gray-600'>
+                              {result.advSnippetCount} snippets extracted
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Prospect Analysis */}
+                {loadingProspect ? (
+                  <div className='bg-white rounded-lg shadow-md p-6'>
+                    <div className='flex items-center justify-center py-8'>
+                      <div className='text-center'>
+                        <Spinner className='size-8 mx-auto mb-4' />
+                        <p className='text-gray-600'>
+                          Analyzing prospect data...
+                        </p>
                       </div>
                     </div>
-                  )}
+                  </div>
+                ) : result.prospectData ? (
+                  <div className='space-y-6'>
+                    {/* Prospect Gauge */}
+                    <ProspectGauge
+                      score={result.prospectData.score}
+                      level={result.prospectData.level}
+                    />
 
-                  {result.lastChecked && (
-                    <p className='text-sm text-gray-500'>
-                      Last checked:{' '}
-                      {new Date(result.lastChecked).toLocaleString()}
-                    </p>
-                  )}
-                </div>
+                    {/* Prospect Summary */}
+                    <ProspectSummary
+                      features={result.prospectData.features}
+                      brochureUrl={result.prospectData.brochureUrl}
+                      websiteUrl={result.prospectData.websiteUrl}
+                      lastChecked={result.prospectData.lastChecked}
+                    />
+
+                    {/* Prospect Details */}
+                    <ProspectDetails
+                      snippets={result.prospectData.snippets}
+                      features={result.prospectData.features}
+                      brochureUrl={result.prospectData.brochureUrl}
+                      lastChecked={result.prospectData.lastChecked}
+                    />
+                  </div>
+                ) : result.advProcessed === false ? (
+                  <div className='bg-white rounded-lg shadow-md p-6'>
+                    <div className='text-center py-8'>
+                      <div className='text-gray-400 mb-4'>
+                        <svg
+                          className='w-12 h-12 mx-auto'
+                          fill='none'
+                          stroke='currentColor'
+                          viewBox='0 0 24 24'
+                        >
+                          <path
+                            strokeLinecap='round'
+                            strokeLinejoin='round'
+                            strokeWidth={2}
+                            d='M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'
+                          />
+                        </svg>
+                      </div>
+                      <h3 className='text-lg font-medium text-gray-900 mb-2'>
+                        ADV Processing Required
+                      </h3>
+                      <p className='text-gray-600 mb-4'>
+                        Prospect analysis requires ADV Part 2A brochure
+                        processing.
+                      </p>
+                      {result.error && (
+                        <p className='text-sm text-red-600'>
+                          Error: {result.error}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
