@@ -33,6 +33,8 @@ type LookupResult = {
   lastChecked?: string;
   error?: string;
   candidates?: Candidate[];
+  advProcessed?: boolean;
+  advSnippetCount?: number;
 };
 
 export default function Home() {
@@ -75,8 +77,40 @@ export default function Home() {
     setError(null);
 
     try {
-      const response = await fetch(`/api/firm/brochure?crd=${candidate.crd}`);
-      const brochureData = await response.json();
+      // First, get brochure data
+      const brochureResponse = await fetch(
+        `/api/firm/brochure?crd=${candidate.crd}`
+      );
+      const brochureData = await brochureResponse.json();
+
+      // Then trigger ADV pipeline processing
+      let advData = null;
+      try {
+        const advResponse = await fetch('/api/adv2a/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crd: candidate.crd }),
+        });
+
+        if (advResponse.ok) {
+          advData = await advResponse.json();
+          console.log(
+            `[GUI] ADV pipeline completed for CRD ${candidate.crd}:`,
+            advData
+          );
+        } else {
+          console.warn(
+            `[GUI] ADV pipeline failed for CRD ${candidate.crd}:`,
+            await advResponse.text()
+          );
+        }
+      } catch (advError) {
+        console.warn(
+          `[GUI] ADV pipeline error for CRD ${candidate.crd}:`,
+          advError
+        );
+        // Don't fail the whole operation if ADV processing fails
+      }
 
       setResult({
         crd: candidate.crd,
@@ -90,6 +124,8 @@ export default function Home() {
         sha256: brochureData.sha256,
         lastChecked: brochureData.lastChecked,
         error: brochureData.error,
+        advProcessed: advData ? true : false,
+        advSnippetCount: advData?.snippetCount || 0,
       });
     } catch (err) {
       setError(
@@ -366,6 +402,30 @@ export default function Home() {
                       >
                         {result.websiteUrl}
                       </a>
+                    </div>
+                  )}
+
+                  {result.advProcessed !== undefined && (
+                    <div>
+                      <h3 className='font-medium text-gray-900 mb-2'>
+                        ADV Processing Status
+                      </h3>
+                      <div className='flex items-center gap-2'>
+                        <span
+                          className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            result.advProcessed
+                              ? 'bg-green-100 text-green-800'
+                              : 'bg-yellow-100 text-yellow-800'
+                          }`}
+                        >
+                          {result.advProcessed ? 'Processed' : 'Processing...'}
+                        </span>
+                        {result.advSnippetCount !== undefined && (
+                          <span className='text-sm text-gray-600'>
+                            {result.advSnippetCount} snippets extracted
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
 

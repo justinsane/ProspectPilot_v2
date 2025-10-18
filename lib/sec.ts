@@ -183,6 +183,43 @@ export async function hashPdfFromUrl(
 }
 
 /**
+ * Download brochure PDF and return full metadata
+ */
+export async function downloadBrochurePdf(
+  pdfUrl: string
+): Promise<{
+  buffer: Buffer;
+  sha256: string;
+  lastModified?: string;
+  bytesLen: number;
+} | null> {
+  try {
+    const response = await fetch(pdfUrl, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(15000), // 15 second timeout for brochure PDF
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const lastModified = response.headers.get('last-modified') || undefined;
+
+    return {
+      buffer,
+      sha256,
+      lastModified,
+      bytesLen: buffer.length,
+    };
+  } catch (error) {
+    console.error(`Error downloading PDF from ${pdfUrl}:`, error);
+    return null;
+  }
+}
+
+/**
  * Get brochure URL and hash in one call
  */
 export async function getBrochureWithHash(
