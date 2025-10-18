@@ -21,6 +21,23 @@ export function ProspectSummary({
   lastChecked,
   className = '',
 }: ProspectSummaryProps) {
+  // Sanitize website URL to handle malformed URLs
+  const sanitizeUrl = (url: string): string => {
+    console.log('[URL_DEBUG] Original URL:', url);
+
+    // Remove any existing malformed prefixes
+    let cleanUrl = url.replace(/^https?:\/\/https?:\/\//, '');
+    cleanUrl = cleanUrl.replace(/^https?:\/\/http:\/\//, '');
+    cleanUrl = cleanUrl.replace(/^https?:\/\/http\/\//, '');
+
+    // Ensure it has a proper protocol
+    if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
+      cleanUrl = `https://${cleanUrl}`;
+    }
+
+    console.log('[URL_DEBUG] Sanitized URL:', cleanUrl);
+    return cleanUrl;
+  };
   const explanations = [
     features.activeScore > 50
       ? `High active management score (${features.activeScore}) indicates strong security selection`
@@ -163,12 +180,7 @@ export function ProspectSummary({
 
           {websiteUrl && (
             <a
-              href={
-                websiteUrl.startsWith('http://') ||
-                websiteUrl.startsWith('https://')
-                  ? websiteUrl
-                  : `https://${websiteUrl}`
-              }
+              href={sanitizeUrl(websiteUrl)}
               target='_blank'
               rel='noopener noreferrer'
               className='flex items-center gap-3 p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors'

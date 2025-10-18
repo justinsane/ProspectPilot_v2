@@ -62,59 +62,68 @@ const ACTIVE_PHRASES: Array<[RegExp, number, string]> = [
     'proprietary models',
   ],
   [
-    /\bportfolio manager(s)? (conduct|perform|utilize)\b/g,
-    3,
+    /\bportfolio manager(s)? (conduct|perform|utilize|manage|select)\b/g,
+    4,
     'active portfolio management',
   ],
   [
-    /\binvestment committee (reviews?|selects?|determines?)\b/g,
-    3,
+    /\binvestment committee (reviews?|selects?|determines?|decides?)\b/g,
+    4,
     'investment committee decisions',
   ],
-  [/\bdirect(ly)? manage(s|d)?\b/g, 3, 'direct management'],
-  [/\bactive (management|strategy|selection)\b/g, 3, 'active management'],
-  [/\bsecurity selection\b/g, 3, 'security selection'],
-
-  // Tier 2: Active approach signals (weight: 2-3)
+  [/\bdirect(ly)? manage(s|d)?\b/g, 4, 'direct management'],
+  [
+    /\bactive (management|strategy|selection|approach)\b/g,
+    4,
+    'active management',
+  ],
+  [/\bsecurity selection\b/g, 4, 'security selection'],
   [
     /\b(individual|direct) (stock|equity|bond) (selection|picking)\b/g,
-    2,
+    4,
     'individual security selection',
   ],
-  [/\bvalue (investing|strategy|approach)\b/g, 2, 'value investing'],
-  [/\bgrowth (investing|strategy|approach)\b/g, 2, 'growth investing'],
+
+  // Tier 2: Active approach signals (weight: 2-3)
+  [/\bvalue (investing|strategy|approach)\b/g, 3, 'value investing'],
+  [/\bgrowth (investing|strategy|approach)\b/g, 3, 'growth investing'],
   [
     /\b(top.down|bottom.up) (analysis|approach)\b/g,
-    2,
+    3,
     'active analysis approach',
   ],
-  [/\bfundamental (analysis|research)\b/g, 2, 'fundamental research'],
+  [/\bfundamental (analysis|research)\b/g, 3, 'fundamental research'],
   [
     /\bquant(itative)? (analysis|research|models?)\b/g,
-    2,
+    3,
     'quantitative research',
   ],
-  [/\b(separately managed accounts?|sma)s?\b/g, 2, 'SMAs'],
-  [/\btactical (allocation|tilts?)\b/g, 2, 'tactical allocation'],
+  [/\b(separately managed accounts?|sma)s?\b/g, 3, 'SMAs'],
+  [/\btactical (allocation|tilts?)\b/g, 3, 'tactical allocation'],
+  [/\bcharting (analysis|approach)\b/g, 3, 'charting analysis'],
+  [/\bcyclical (analysis|approach)\b/g, 3, 'cyclical analysis'],
+  [/\btechnical (analysis|approach)\b/g, 3, 'technical analysis'],
 
   // Tier 3: Supporting signals (weight: 1-2)
-  [/\bportfolio manager(s)?\b/g, 1, 'portfolio manager'],
-  [/\bstock selection\b/g, 1, 'stock selection'],
-  [/\bbond selection\b/g, 1, 'bond selection'],
-  [/\bsector rotation\b/g, 1, 'sector rotation'],
+  [/\bportfolio manager(s)?\b/g, 2, 'portfolio manager'],
+  [/\bstock selection\b/g, 2, 'stock selection'],
+  [/\bbond selection\b/g, 2, 'bond selection'],
+  [/\bsector rotation\b/g, 2, 'sector rotation'],
   [
     /\b(thematic|opportunistic) (investing|allocation)\b/g,
-    1,
+    2,
     'thematic/opportunistic',
   ],
   [
     /\b(security|issuer|company) (research|due diligence)\b/g,
-    1,
+    2,
     'issuer research',
   ],
-  [/\b(alternative investments?|hedge funds?)\b/g, 1, 'alternatives'],
-  [/\bmodel (portfolios?|sleeves?)\b/g, 1, 'model portfolios (can be active)'],
-  [/\bseparate account manager(s)?\b/g, 1, 'separate account managers'],
+  [/\b(alternative investments?|hedge funds?)\b/g, 2, 'alternatives'],
+  [/\bmodel (portfolios?|sleeves?)\b/g, 2, 'model portfolios (can be active)'],
+  [/\bseparate account manager(s)?\b/g, 2, 'separate account managers'],
+  [/\bmethods of analysis\b/g, 2, 'methods of analysis'],
+  [/\binvestment strategies\b/g, 2, 'investment strategies'],
 ];
 
 const MANAGER_SELECTOR_PHRASES: Array<[RegExp, number, string]> = [
@@ -359,9 +368,30 @@ function scoreExcerpt(raw: string, itemWeight: number) {
   let passiveScore = passive.score * itemWeight;
   let selectorScore = selector.score * itemWeight;
 
-  // Proximity bonuses for active product contexts
+  // Enhanced proximity bonuses for active management contexts
   const hasProximityBoost = detectActiveProximity(text); // e.g., "active ETF strategies"
   if (hasProximityBoost) activeScore += 2;
+
+  // Bonus for Item 8 content that explicitly mentions methods of analysis
+  if (
+    text.includes('methods of analysis') ||
+    text.includes('investment strategies')
+  ) {
+    activeScore += 1.5;
+  }
+
+  // Bonus for specific analysis types mentioned together
+  const analysisTypes = [
+    'fundamental',
+    'technical',
+    'quantitative',
+    'charting',
+    'cyclical',
+  ];
+  const mentionedTypes = analysisTypes.filter(type => text.includes(type));
+  if (mentionedTypes.length > 1) {
+    activeScore += mentionedTypes.length * 0.5; // Bonus for multiple analysis types
+  }
 
   // Manager type classification
   const managerType = classifyManagerType(activeScore, selectorScore);
@@ -396,17 +426,53 @@ function scoreExcerpt(raw: string, itemWeight: number) {
 }
 
 function dedupeAndSort(items: FilteredExcerpt[]): FilteredExcerpt[] {
-  const key = (e: FilteredExcerpt) =>
+  // First pass: exact duplicates
+  const exactKey = (e: FilteredExcerpt) =>
     `${e.item}|${normalizeWhitespace(e.content).slice(0, 160)}`;
 
   const seen = new Set<string>();
-  const out: FilteredExcerpt[] = [];
+  const candidates: FilteredExcerpt[] = [];
 
   for (const e of items) {
-    const k = key(e);
+    const k = exactKey(e);
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push(e);
+    candidates.push(e);
+  }
+
+  // Second pass: semantic deduplication
+  const out: FilteredExcerpt[] = [];
+
+  for (const current of candidates) {
+    let isDuplicate = false;
+
+    // Check against already accepted excerpts
+    for (const accepted of out) {
+      if (accepted.item !== current.item) continue;
+
+      const similarity = calculateSimilarity(current.content, accepted.content);
+
+      // If similarity is high (>70%), keep the better one
+      if (similarity > 0.7) {
+        isDuplicate = true;
+
+        // Keep the one with higher netScore, or if tied, the one with more active signals
+        if (
+          current.netScore > accepted.netScore ||
+          (current.netScore === accepted.netScore &&
+            current.activeScore > accepted.activeScore)
+        ) {
+          // Replace the accepted one with current
+          const index = out.indexOf(accepted);
+          out[index] = current;
+        }
+        break;
+      }
+    }
+
+    if (!isDuplicate) {
+      out.push(current);
+    }
   }
 
   return out.sort((a, b) => {
@@ -419,6 +485,56 @@ function dedupeAndSort(items: FilteredExcerpt[]): FilteredExcerpt[] {
 
 function normalizeWhitespace(s: string) {
   return s.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Calculate semantic similarity between two text excerpts using Jaccard similarity
+ * on word sets, with additional checks for content overlap.
+ */
+function calculateSimilarity(text1: string, text2: string): number {
+  const normalize = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^\w\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const norm1 = normalize(text1);
+  const norm2 = normalize(text2);
+
+  // If one is contained in the other, high similarity
+  if (norm1.includes(norm2) || norm2.includes(norm1)) {
+    return 0.9;
+  }
+
+  // Jaccard similarity on word sets
+  const words1 = new Set(norm1.split(' ').filter(w => w.length > 2));
+  const words2 = new Set(norm2.split(' ').filter(w => w.length > 2));
+
+  const words1Array = Array.from(words1);
+  const words2Array = Array.from(words2);
+
+  const intersection = new Set(words1Array.filter(x => words2.has(x)));
+  const union = new Set([...words1Array, ...words2Array]);
+
+  const jaccard = union.size > 0 ? intersection.size / union.size : 0;
+
+  // Boost similarity if they share key investment terms
+  const keyTerms = [
+    'investment',
+    'strategy',
+    'portfolio',
+    'management',
+    'securities',
+    'analysis',
+  ];
+  const sharedKeyTerms = keyTerms.filter(
+    term => norm1.includes(term) && norm2.includes(term)
+  ).length;
+
+  const keyTermBoost = sharedKeyTerms * 0.1;
+
+  return Math.min(1.0, jaccard + keyTermBoost);
 }
 
 /**
