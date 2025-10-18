@@ -89,13 +89,18 @@ export async function GET(req: Request) {
 
     // Transform snippets data
     const prospectSnippets: ProspectSnippet[] = (snippets || []).map(
-      snippet => ({
-        id: snippet.id,
-        item: snippet.item,
-        contentMd: snippet.content_md,
-        pageStart: snippet.page_start,
-        pageEnd: snippet.page_end,
-      })
+      snippet => {
+        console.log(
+          `[PROSPECT_DEBUG] Snippet ${snippet.id}: pageStart=${snippet.page_start}, pageEnd=${snippet.page_end}`
+        );
+        return {
+          id: snippet.id,
+          item: snippet.item,
+          contentMd: snippet.content_md,
+          pageStart: snippet.page_start,
+          pageEnd: snippet.page_end,
+        };
+      }
     );
 
     // Build response

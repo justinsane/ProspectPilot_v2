@@ -164,7 +164,8 @@ export function ProspectSummary({
           {websiteUrl && (
             <a
               href={
-                websiteUrl.startsWith('http')
+                websiteUrl.startsWith('http://') ||
+                websiteUrl.startsWith('https://')
                   ? websiteUrl
                   : `https://${websiteUrl}`
               }

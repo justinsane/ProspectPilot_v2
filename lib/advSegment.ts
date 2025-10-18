@@ -209,6 +209,10 @@ export function segmentByItems(text: string): ItemSegment[] {
     const pageStart = estimatePage(text, range.start);
     const pageEnd = estimatePage(text, Math.max(range.end - 1, 0));
 
+    console.log(
+      `[SEGMENT_DEBUG] Item ${def.key}: start=${range.start}, end=${range.end}, pageStart=${pageStart}, pageEnd=${pageEnd}`
+    );
+
     results.push({
       item: def.key,
       content,
@@ -303,15 +307,42 @@ function estimatePage(text: string, pos: number): number {
   // Primary: form feed count (\f). Secondary: breadcrumb occurrences of "Page XX" before pos.
   const before = text.slice(0, pos);
   const ff = (before.match(/\f/g) || []).length;
-  if (ff > 0) return ff + 1;
+  if (ff > 0) {
+    console.log(
+      `[PAGE_DEBUG] Found ${ff} form feeds, returning page ${ff + 1}`
+    );
+    return ff + 1;
+  }
 
   // Try multiple page markers
   const pageMarks = before.match(/page\s+\d{1,3}/gi);
-  if (pageMarks?.length) return Math.max(1, pageMarks.length);
+  if (pageMarks?.length) {
+    const pageNum = Math.max(1, pageMarks.length);
+    console.log(
+      `[PAGE_DEBUG] Found ${pageMarks.length} page markers, returning page ${pageNum}`
+    );
+    return pageNum;
+  }
 
   // Try item heading markers as page indicators
   const itemHeadings = before.match(/^Item\s+\d+:/gm);
-  if (itemHeadings?.length) return Math.max(1, itemHeadings.length);
+  if (itemHeadings?.length) {
+    const pageNum = Math.max(1, itemHeadings.length);
+    console.log(
+      `[PAGE_DEBUG] Found ${itemHeadings.length} item headings, returning page ${pageNum}`
+    );
+    return pageNum;
+  }
 
-  return 1;
+  // Enhanced fallback: try to estimate based on content length and position
+  const totalLength = text.length;
+  const relativePosition = pos / totalLength;
+  const estimatedPage = Math.max(1, Math.ceil(relativePosition * 10)); // Assume ~10 pages max
+
+  console.log(
+    `[PAGE_DEBUG] No markers found, using position-based estimate: pos=${pos}, total=${totalLength}, relative=${relativePosition.toFixed(
+      2
+    )}, estimated page=${estimatedPage}`
+  );
+  return estimatedPage;
 }
